@@ -1,4 +1,4 @@
-<img src="public/logo/apen-resume-light.svg" alt="" width="72" />
+<img src="public/logo/apen-resume.svg" alt="" width="72" />
 
 # Apen Resume
 
