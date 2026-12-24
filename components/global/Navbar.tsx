@@ -19,8 +19,7 @@ export function Navbar({ onImport, onExample, onClear, onPdf, onText, onCopy, on
     <header className="relative z-40 shrink-0 px-4 pt-4 pb-2 md:px-6">
       <nav className="flex h-14 items-center justify-between gap-2 rounded-full bg-card pr-2 pl-3 shadow-soft sm:pl-4">
         <a href="https://tools.apenapps.com" className="flex min-w-0 items-center gap-2 sm:gap-2.5" aria-label="Apen Resume, part of Apen Tools">
-          <img src="/logo/apen-resume-light.svg" alt="" width={32} height={32} className="size-8 dark:hidden" />
-          <img src="/logo/apen-resume-dark.svg" alt="" width={32} height={32} className="hidden size-8 dark:block" />
+          <img src="/logo/apen-resume.svg" alt="" width={25} height={32} className="h-8 w-auto" />
           <span className="truncate font-heading text-base font-bold tracking-tight max-[359px]:hidden sm:text-lg">
             Apen <span className="text-brand-gradient">Resume</span>
           </span>
