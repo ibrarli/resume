@@ -6,6 +6,7 @@ import { defaultSettings, normalizeSettings, type Settings } from './templates';
 const RESUME_KEY = 'apen_resume_engine_cache';
 const OLD_TEMPLATE_KEY = 'apen_resume_engine_theme';
 const SETTINGS_KEY = 'apen_resume_settings';
+const DESIGN_OPEN_KEY = 'apen_resume_design_open';
 
 const read = (key: string): unknown => {
   try {
@@ -38,3 +39,7 @@ export function loadSettings(): Settings {
   }
 }
 export const saveSettings = (settings: Settings) => write(SETTINGS_KEY, settings);
+
+/** Whether the design panel above the preview is open. It starts open. */
+export const loadDesignOpen = () => read(DESIGN_OPEN_KEY) !== false;
+export const saveDesignOpen = (open: boolean) => write(DESIGN_OPEN_KEY, open);
