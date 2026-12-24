@@ -1,98 +1,159 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #202124; 
-  --dark-neutral: #171717;
-  --primary: #ce4a4a;
-  --secondary: #E7B339;
+@custom-variant dark (&:where(.dark, .dark *));
 
-  
-  --font-oxanium: "Oxanium", system-ui, sans-serif;
-  --font-montserrat: "Montserrat", system-ui, sans-serif;
+/* Apen theme tokens, kept in sync with apen-ui (packages/ui/src/styles/apen.css). */
+:root {
+  --radius: 1rem;
+
+  --font-body: "Plus Jakarta Sans";
+  --font-display: "Quicksand";
+
+  --brand-orange: #f15a29;
+  --brand-blue: #00aeef;
+
+  --background: #f4f5f7;
+  --foreground: #111827;
+  --card: #ffffff;
+  --card-foreground: #111827;
+  --popover: #ffffff;
+  --popover-foreground: #111827;
+  --primary: #f15a29;
+  --primary-foreground: #ffffff;
+  --secondary: #eceef1;
+  --secondary-foreground: #111827;
+  --muted: #eef0f2;
+  --muted-foreground: #5f6368;
+  --accent: #eef0f2;
+  --accent-foreground: #111827;
+  --destructive: #e5484d;
+  --success: #16a34a;
+  --warning: #f59e0b;
+  --info: #00aeef;
+  --border: #e3e6ea;
+  --input: #d5d9de;
+  --ring: #f15a29;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #171717;
-    --foreground: #f1f3f4;
-  }
+.dark {
+  --background: #0a0a0a;
+  --foreground: #ffffff;
+  --card: #171819;
+  --card-foreground: #ffffff;
+  --popover: #202123;
+  --popover-foreground: #ffffff;
+  --primary: #f26a3d;
+  --primary-foreground: #ffffff;
+  --secondary: #242527;
+  --secondary-foreground: #ffffff;
+  --muted: #222325;
+  --muted-foreground: #9aa0a6;
+  --accent: #2c2e30;
+  --accent-foreground: #ffffff;
+  --destructive: #f2555a;
+  --success: #22c55e;
+  --warning: #fbbf24;
+  --info: #33bef2;
+  --border: #2c2e30;
+  --input: #45494d;
+  --ring: #f26a3d;
 }
 
 @theme inline {
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.25);
+  --radius-2xl: calc(var(--radius) * 1.5);
+  --radius-3xl: calc(var(--radius) * 2);
+
+  --shadow-soft: 0 1px 2px rgb(16 24 40 / 0.04), 0 4px 16px -4px rgb(16 24 40 / 0.08);
+
+  --color-brand-orange: var(--brand-orange);
+  --color-brand-blue: var(--brand-blue);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
-  --color-dark-neutral: var(--dark-neutral);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 
-  --font-heading: var(--font-oxanium);
-  --font-body: var(--font-montserrat);
+  --animate-fade-in: fade-in 0.2s ease-out;
 
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;   
-  --radius-2xl: 24px;  
-  --radius-3xl: 32px;
-
-  --shadow-sm: none;
-  --shadow-md: none;
-  --shadow-lg: none;
-  --shadow-xl: none;
-  --shadow-2xl: none;
-  --shadow-inner: none;
+  @keyframes fade-in {
+    from { opacity: 0; }
+  }
 }
 
-body {
-  background-color: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-montserrat);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@utility bg-brand-gradient {
+  background-image: linear-gradient(135deg, var(--brand-orange) 0%, var(--brand-blue) 100%);
 }
 
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-oxanium);
-  font-weight: 600;
-  letter-spacing: -0.02em;
+@utility text-brand-gradient {
+  background-image: linear-gradient(135deg, var(--brand-orange) 0%, var(--brand-blue) 100%);
+  background-clip: text;
+  color: transparent;
 }
 
-*, ::before, ::after {
-  box-shadow: none !important;
+@utility scrollbar-soft {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted-foreground) 35%, transparent) transparent;
+
+  &::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    background-clip: content-box;
+    background-color: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+  }
 }
 
-/* ==========================================================================
-   Minimalist Custom Scrollbar Architecture
-   ========================================================================== */
-
-/* Layout sizing parameters for standard viewports */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
-/* Track positioning wrapper zone */
-::-webkit-scrollbar-track {
-  background: var(--background);
-}
-
-/* Rounded tracking block indicator */
-::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--foreground) 15%, transparent);
-  border-radius: 100px;
-  transition: background 0.2s ease;
-}
-
-/* Accent highlight trigger state on cursor engagement */
-::-webkit-scrollbar-thumb:hover {
-  background: var(--primary);
-}
-
-/* Firefox tracking support landscape definition */
-@supports (scrollbar-width: thin) {
+@layer base {
   * {
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--foreground) 15%, transparent) var(--background);
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply scroll-smooth scrollbar-soft;
+    scroll-padding-top: 6rem;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+  h1, h2, h3, h4 {
+    @apply font-heading;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--brand-orange) 20%, transparent);
   }
 }

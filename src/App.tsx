@@ -1,333 +1,238 @@
-import { useState, useEffect } from 'react';
-import { Navbar } from '../components/global/Navbar';
-import { FormEditor } from '../components/home/FormEditor';
-import { ResumePreview } from '../components/home/ResumePreview';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Eye, Pencil } from 'apen-icons';
+import { Editor } from '../components/editor/Editor';
 import { Modal } from '../components/global/Modal';
-import { Edit3, Eye, Trash2 } from 'lucide-react';
-import type { ResumeData, DynamicSection, SectionItem } from '../types';
-import * as pdfjsLib from 'pdfjs-dist';
+import { Navbar } from '../components/global/Navbar';
+import { DesignBar } from '../components/resume/DesignBar';
+import { Preview } from '../components/resume/Preview';
+import { PrintCopy } from '../components/resume/PrintCopy';
+import { useResume } from '../components/resume/useResume';
+import { checkResume } from './lib/checks';
+import { exampleResume } from './lib/example';
+import { downloadFile, readResumeFile, resumeFileName } from './lib/files';
+import { blankResume, isBlank, toPlainText } from './lib/resume';
+import { loadResume, loadSettings, saveResume, saveSettings } from './lib/storage';
+import { button, cn } from './lib/ui';
+import type { ResumeData } from './types';
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
-
-const LOCAL_STORAGE_KEY = 'apen_resume_engine_cache';
-const THEME_STORAGE_KEY = 'apen_resume_engine_theme';
-
-const blankCanvasStructure: ResumeData = {
-  personalInfo: {
-    fullName: '',
-    title: '',
-    email: '',
-    phone: '',
-    location: '',
-    website: '',
-    links: []
-  },
-  summary: '',
-  sections: []
-};
-
-type ExtendedThemeUnion = 
-  | 'minimalist' 
-  | 'left-aligned' 
-  | 'colorful' 
-  | 'modern' 
-  | 'compact'
-  | 'emerald-executive'
-  | 'slate-sidebar'
-  | 'warm-editorial'
-  | 'tech-minimal'
-  | 'royal-accent';
+interface Toast {
+  id: number;
+  message: string;
+  /** The resume to go back to, for changes that can be undone. */
+  undo?: ResumeData;
+}
 
 export default function App() {
-  const [resumeData, setResumeData] = useState<ResumeData>(() => {
-    try {
-      const cached = localStorage.getItem(LOCAL_STORAGE_KEY);
-      return cached ? JSON.parse(cached) : blankCanvasStructure;
-    } catch (e) {
-      console.error("Failed to parse cached canvas state:", e);
-      return blankCanvasStructure;
-    }
-  });
+  const [data, setData] = useState(loadResume);
+  const [settings, setSettings] = useState(loadSettings);
+  const [tab, setTab] = useState<'edit' | 'preview'>('edit');
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  /** An action waiting for the person to agree to replace their resume. */
+  const [replacing, setReplacing] = useState<{ title: string; next: ResumeData; message: string } | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
-  const [activeTheme, setActiveTheme] = useState<ExtendedThemeUnion>(() => {
-    try {
-      const cachedTheme = localStorage.getItem(THEME_STORAGE_KEY);
-      return (cachedTheme as ExtendedThemeUnion) || 'minimalist';
-    } catch {
-      return 'minimalist';
-    }
-  });
+  const { pages, measure, pageCount, paper } = useResume(data, settings);
+  const checks = useMemo(() => checkResume(data, pageCount), [data, pageCount]);
 
-  const [activeMobileTab, setActiveMobileTab] = useState<'edit' | 'preview'>('edit');
-  const [isClearModalOpen, setIsClearModalOpen] = useState(false);
+  const notify = (message: string, undo?: ResumeData) => setToast({ id: Date.now(), message, undo });
 
   useEffect(() => {
-    if (resumeData) {
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(resumeData));
-    }
-  }, [resumeData]);
+    // Waits for a pause in typing before saving.
+    const save = () => setSaveFailed(!saveResume(data));
+    const timer = setTimeout(save, 250);
+    const saveNow = () => saveResume(data);
+    window.addEventListener('pagehide', saveNow);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pagehide', saveNow);
+    };
+  }, [data]);
 
   useEffect(() => {
-    localStorage.setItem(THEME_STORAGE_KEY, activeTheme);
-  }, [activeTheme]);
+    saveSettings(settings);
+  }, [settings]);
 
-  const handlePrint = () => {
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), toast.undo ? 8000 : 5000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  // Browsers suggest the page title as the PDF's file name.
+  useEffect(() => {
+    const title = document.title;
+    const before = () => {
+      document.title = resumeFileName(data.personalInfo.fullName);
+    };
+    const after = () => {
+      document.title = title;
+    };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      after();
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+    };
+  }, [data.personalInfo.fullName]);
+
+  const replaceWith = (next: ResumeData, title: string, message: string) => {
+    if (isBlank(data)) {
+      setData(next);
+      notify(message);
+    } else {
+      setReplacing({ title, next, message });
+    }
+  };
+
+  const importFile = async (file?: File) => {
+    if (!file) return;
+    notify('Reading your file…');
+    try {
+      const next = await readResumeFile(file);
+      setToast(null);
+      replaceWith(next, 'Replace your resume?', 'Imported. Check each section, because PDFs do not always read perfectly.');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'That file could not be opened.');
+    }
+  };
+
+  const fileName = resumeFileName(data.personalInfo.fullName);
+
+  const downloadPdf = async () => {
+    if (isBlank(data)) return notify('Add your details first, then download your PDF.');
+    await document.fonts.ready;
+    notify('In the print window, choose “Save as PDF”.');
     window.print();
   };
 
-  const confirmClearCache = () => {
-    localStorage.removeItem(LOCAL_STORAGE_KEY);
-    setResumeData(blankCanvasStructure);
-    setIsClearModalOpen(false);
-  };
-
-  const generateSafeId = () => {
-    if (typeof window !== 'undefined' && window.crypto && window.crypto.randomUUID) {
-      return window.crypto.randomUUID();
-    }
-    return `id_${Math.random().toString(36).substring(2, 11)}_${Date.now()}`;
-  };
-
-  const parseRawTextToLayout = (lines: string[]): ResumeData => {
-    const parsed: ResumeData = {
-      personalInfo: { fullName: '', title: '', email: '', phone: '', location: '', website: '', links: [] },
-      summary: '',
-      sections: []
-    };
-
-    let currentSection: DynamicSection | null = null;
-    let currentItem: SectionItem | null = null;
-    let fallbackSummaryLines: string[] = [];
-
-    const cleanLines = lines.map(l => l.trim()).filter(Boolean);
-
-    if (cleanLines.length > 0) parsed.personalInfo.fullName = cleanLines[0];
-    if (cleanLines.length > 1) parsed.personalInfo.title = cleanLines[1];
-
-    cleanLines.forEach(line => {
-      if (line.includes('@') && !parsed.personalInfo.email) {
-        parsed.personalInfo.email = line.split(' ').find(w => w.includes('@')) || '';
-      }
-      if ((line.includes('+') || line.match(/\d{4}/)) && !parsed.personalInfo.phone) {
-        const matches = line.match(/(\+\d[\d\s-]{7,15})/);
-        if (matches) parsed.personalInfo.phone = matches[0].trim();
-      }
-      if (line.toLowerCase().includes('linkedin.com/')) {
-        const url = line.split(' ').find(w => w.includes('linkedin.com')) || '';
-        parsed.personalInfo.links.push({ id: generateSafeId(), platform: 'LinkedIn', url });
-      }
-      if (line.toLowerCase().includes('github.com/')) {
-        const url = line.split(' ').find(w => w.includes('github.com')) || '';
-        parsed.personalInfo.links.push({ id: generateSafeId(), platform: 'GitHub', url });
-      }
-    });
-
-    let mode: 'NONE' | 'SUMMARY' | 'SECTION' = 'NONE';
-
-    for (let i = 2; i < cleanLines.length; i++) {
-      const line = cleanLines[i];
-      const upperLine = line.toUpperCase();
-
-      if (upperLine.includes('PROFESSIONAL SUMMARY') || upperLine.includes('SUMMARY')) {
-        mode = 'SUMMARY';
-        continue;
-      }
-
-      if (
-        upperLine === 'PROFESSIONAL EXPERIENCE' || 
-        upperLine === 'EXPERIENCE' || 
-        upperLine === 'PROJECTS' || 
-        upperLine === 'EDUCATION' || 
-        upperLine === 'CERTIFICATIONS' || 
-        upperLine === 'HONORS & AWARDS' || 
-        upperLine === 'TECHNICAL SKILLS'
-      ) {
-        mode = 'SECTION';
-        currentSection = { id: generateSafeId(), title: line, type: 'custom', items: [] };
-        parsed.sections.push(currentSection);
-        currentItem = null;
-        continue;
-      }
-
-      if (mode === 'SUMMARY') {
-        fallbackSummaryLines.push(line);
-      } else if (mode === 'SECTION' && currentSection) {
-        const hasDate = line.match(/(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|\d{4})/i);
-        
-        if (!currentItem && !hasDate) {
-          currentItem = { id: generateSafeId(), title: line, subtitle: '', startDate: '', endDate: '', location: '', description: '', formatMode: 'bullets' };
-          currentSection.items.push(currentItem);
-        } else if (currentItem && !currentItem.subtitle && hasDate) {
-          currentItem.subtitle = line;
-        } else if (currentItem) {
-          currentItem.description = currentItem.description ? `${currentItem.description}\n${line}` : line;
-        }
-      }
-    }
-
-    parsed.summary = fallbackSummaryLines.join(' ');
-    return parsed;
-  };
-
-  const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const copyText = async () => {
     try {
-      const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      let fullText = '';
-      let rawLines: string[] = [];
-
-      for (let i = 1; i <= pdf.numPages; i++) {
-        const page = await pdf.getPage(i);
-        const textContent = await page.getTextContent();
-        const lines = textContent.items.map((item: any) => item.str);
-        rawLines = [...rawLines, ...lines];
-        fullText += lines.join(' ');
-      }
-
-      const sanitizedText = fullText.replace(/\s+/g, '');
-      
-      const match = 
-        sanitizedText.match(/APNRSMSTART(.*?)_END/) ||
-        sanitizedText.match(/STRUCTURAL_SYSTEM_MANIFEST_DATA_START_(.*?)_DATA_END/);
-
-      if (match && match[1]) {
-        try {
-          const base64Data = match[1].replace(/[^A-Za-z0-9+/=]/g, '');
-          const decoded = atob(base64Data);
-          let decodedJson: string;
-          try {
-            decodedJson = decodeURIComponent(escape(decoded));
-          } catch {
-            const bytes = new Uint8Array(decoded.split('').map(c => c.charCodeAt(0)));
-            decodedJson = new TextDecoder('utf-8').decode(bytes);
-          }
-          const parsedData: ResumeData = JSON.parse(decodedJson);
-          setResumeData(parsedData);
-        } catch (decodeError) {
-          console.error('Decode failed:', decodeError);
-          const reconstructedData = parseRawTextToLayout(rawLines);
-          setResumeData(reconstructedData);
-        }
-      } else {
-        const reconstructedData = parseRawTextToLayout(rawLines);
-        setResumeData(reconstructedData);
-      }
-    } catch (error) {
-      console.error("Hydration processing failure details:", error);
+      await navigator.clipboard.writeText(toPlainText(data));
+      notify('Copied. Paste it into any job form.');
+    } catch {
+      notify('Your browser blocked copying. Use “Download as text” instead.');
     }
   };
 
   return (
-    <div className="h-screen w-screen bg-background text-foreground flex flex-col overflow-hidden print:h-auto print:w-auto print:bg-white print:text-black print:overflow-visible relative">
-      <Navbar 
-        activeTheme={activeTheme}
-        onThemeChange={setActiveTheme}
-        onExport={handlePrint}
-        onPdfUpload={handlePdfUpload}
+    <div className="flex h-dvh flex-col overflow-hidden">
+      <Navbar
+        onImport={() => fileInput.current?.click()}
+        onExample={() => replaceWith(exampleResume(), 'Replace your resume?', 'This is an example. Change anything to make it yours.')}
+        onClear={() => replaceWith(blankResume(), 'Clear everything?', 'Your resume was cleared.')}
+        onPdf={() => void downloadPdf()}
+        onText={() => downloadFile(`${fileName}.txt`, toPlainText(data), 'text/plain')}
+        onCopy={() => void copyText()}
+        onBackup={() => downloadFile(`${fileName} backup.json`, JSON.stringify(data, null, 2), 'application/json')}
+      />
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".pdf,.json,application/pdf,application/json"
+        hidden
+        onChange={(event) => {
+          void importFile(event.target.files?.[0]);
+          event.target.value = '';
+        }}
       />
 
-      {/* Floating Clear Button for Desktop Layout Screens */}
-      <button
-        type="button"
-        onClick={() => setIsClearModalOpen(true)}
-        className="hidden md:flex absolute top-20 right-6 z-40 p-2.5 bg-background border-2 border-foreground/10 hover:border-red-500/30 text-foreground/40 hover:text-red-500 rounded-xl transition-all cursor-pointer shadow-sm group items-center gap-1.5"
-        title="Clear complete workspace data cache"
-      >
-        <Trash2 size={14} />
-        <span className="text-[10px] font-bold font-body uppercase tracking-wider hidden group-hover:inline animate-fade-in">Clear Canvas</span>
-      </button>
+      {saveFailed && (
+        <p role="alert" className="mx-4 mb-2 rounded-full bg-destructive/10 px-4 py-2 text-center text-sm font-semibold text-destructive md:mx-6">
+          Your browser could not save your changes. Save a backup from the File menu before you close this page.
+        </p>
+      )}
 
-      <div className="flex-1 flex flex-col md:flex-row print:block overflow-hidden print:overflow-visible relative pb-16 md:pb-0">
-        
-        {/* Editor Form Workspace Panel */}
-        <div className={`w-full h-full md:w-1/2 overflow-y-auto p-4 md:p-6 bg-background md:border-r border-foreground/10 print:!hidden ${
-          activeMobileTab === 'edit' ? 'block' : 'hidden md:block'
-        }`}>
-          <FormEditor data={resumeData} onChange={setResumeData} />
+      <main className="grid min-h-0 flex-1 md:grid-cols-2">
+        <div className={cn('scrollbar-soft overflow-y-auto px-4 pt-2 pb-24 md:pr-3 md:pb-6 md:pl-6', tab !== 'edit' && 'max-md:hidden')}>
+          <Editor
+            data={data}
+            checks={checks}
+            onChange={setData}
+            onRemove={(next, message) => {
+              setData(next);
+              notify(message, data);
+            }}
+            onImport={() => fileInput.current?.click()}
+            onExample={() => replaceWith(exampleResume(), 'Replace your resume?', 'This is an example. Change anything to make it yours.')}
+            onError={notify}
+          />
         </div>
-
-        {/* Live Document Preview Monitor */}
-        <div className={`w-full h-full md:w-1/2 overflow-y-auto flex justify-center p-4 md:p-8 max-sm:scale-90 max-sm:origin-top ${
-          activeMobileTab === 'preview' ? 'flex' : 'hidden md:flex'
-        } print:!flex print:w-full print:h-auto print:bg-white print:p-0 print:overflow-visible print:scale-100 print:transform-none`}>
-          <div className="h-fit print:w-full print:h-auto">
-            <ResumePreview data={resumeData} theme={activeTheme} />
+        <div className={cn('flex min-h-0 min-w-0 flex-col gap-4 px-4 pt-2 md:pr-6 md:pl-3', tab !== 'preview' && 'max-md:hidden')}>
+          <DesignBar settings={settings} onChange={setSettings} pageCount={pageCount} />
+          <div className="scrollbar-soft min-h-0 flex-1 overflow-y-auto pb-24 md:pb-6">
+            <Preview pages={pages} width={paper.width} height={paper.height} />
           </div>
         </div>
+      </main>
 
-        {/* Persistent Micro-Dock Mobile View Controls */}
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-background/80 backdrop-blur-md border-2 border-foreground/10 rounded-2xl p-1 flex items-center gap-1 z-50 md:hidden shadow-lg print:hidden">
+      <div role="group" aria-label="View" className="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 gap-1 rounded-full bg-card p-1.5 shadow-xl md:hidden">
+        {(
+          [
+            ['edit', 'Edit', Pencil],
+            ['preview', 'Preview', Eye],
+          ] as const
+        ).map(([id, label, Icon]) => (
           <button
+            key={id}
             type="button"
-            onClick={() => setActiveMobileTab('edit')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold font-body flex items-center gap-2 transition-all cursor-pointer ${
-              activeMobileTab === 'edit' 
-                ? 'bg-primary text-dark-neutral' 
-                : 'text-foreground/60 hover:text-foreground'
-            }`}
+            aria-pressed={tab === id}
+            onClick={() => setTab(id)}
+            className={cn(
+              'inline-flex h-10 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/25',
+              tab === id ? 'bg-foreground text-background' : 'text-muted-foreground',
+            )}
           >
-            <Edit3 size={13} />
-            <span>Editor</span>
+            <Icon className="size-4" /> {label}
           </button>
-          
-          <button
-            type="button"
-            onClick={() => setActiveMobileTab('preview')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold font-body flex items-center gap-2 transition-all cursor-pointer ${
-              activeMobileTab === 'preview' 
-                ? 'bg-primary text-dark-neutral' 
-                : 'text-foreground/60 hover:text-foreground'
-            }`}
-          >
-            <Eye size={13} />
-            <span>Preview</span>
-          </button>
-
-          <div className="w-[1px] h-5 bg-foreground/10 mx-1" />
-
-          {/* Integrated Mobile Clear Canvas Action Item */}
-          <button
-            type="button"
-            onClick={() => setIsClearModalOpen(true)}
-            className="p-2 text-foreground/40 hover:text-red-500 transition-colors cursor-pointer"
-            title="Clear canvas data"
-          >
-            <Trash2 size={14} />
-          </button>
-        </div>
+        ))}
       </div>
 
-      {/* Global Framework Modal Confirmation Anchor */}
-      <Modal 
-        isOpen={isClearModalOpen} 
-        onClose={() => setIsClearModalOpen(false)} 
-        title="Reset System Workspace"
-      >
-        <div className="space-y-4 text-center">
-          <p className="text-foreground/70 text-xs font-medium leading-relaxed">
-            Are you sure you want to completely clear the workspace canvas? This action clears all persistent local storage variables and cannot be reversed.
-          </p>
-          <div className="flex items-center justify-end gap-2 pt-2">
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-20 z-50 flex justify-center md:bottom-6">
+        {toast && (
+          <div key={toast.id} className="pointer-events-auto flex animate-fade-in items-center gap-3 rounded-full bg-foreground py-2 pr-2 pl-5 text-sm font-medium text-background shadow-xl">
+            <span className="py-1.5">{toast.message}</span>
             <button
               type="button"
-              onClick={() => setIsClearModalOpen(false)}
-              className="h-9 px-4 border-2 border-foreground/10 rounded-xl font-bold text-foreground/60 hover:text-foreground transition-colors cursor-pointer"
+              onClick={() => {
+                if (toast.undo) setData(toast.undo);
+                setToast(null);
+              }}
+              className="rounded-full bg-background/15 px-3.5 py-1.5 font-semibold outline-none hover:bg-background/25 focus-visible:ring-4 focus-visible:ring-ring/40"
             >
+              {toast.undo ? 'Undo' : 'OK'}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {replacing && (
+        <Modal title={replacing.title} onClose={() => setReplacing(null)}>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            The resume you have now will be removed from this browser. To keep a copy, save a backup first.
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" onClick={() => setReplacing(null)} className={button({ variant: 'secondary' })}>
               Cancel
             </button>
             <button
               type="button"
-              onClick={confirmClearCache}
-              className="h-9 px-4 bg-red-500 hover:bg-red-600 text-white font-bold rounded-xl transition-colors cursor-pointer"
+              onClick={() => {
+                setData(replacing.next);
+                notify(replacing.message, data);
+                setReplacing(null);
+              }}
+              className={button({ variant: isBlank(replacing.next) ? 'destructive' : 'brand' })}
             >
-              Clear Everything
+              {isBlank(replacing.next) ? 'Clear everything' : 'Replace'}
             </button>
           </div>
-        </div>
-      </Modal>
+        </Modal>
+      )}
+
+      {measure}
+      <PrintCopy pages={pages} paper={paper} />
     </div>
   );
 }
