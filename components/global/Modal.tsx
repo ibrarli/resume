@@ -1,83 +1,34 @@
-import React, { useEffect, useRef } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { X } from 'apen-icons';
+import { button } from '../../src/lib/ui';
 
-interface ModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  title?: string;
-  children: React.ReactNode;
-  maxSizeClassName?: string; // e.g., 'max-w-md', 'max-w-xl', 'max-w-2xl'
-}
+/** A dialog built on the native <dialog>, which handles focus and the Escape key. */
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
 
-export const Modal: React.FC<ModalProps> = ({
-  isOpen,
-  onClose,
-  title,
-  children,
-  maxSizeClassName = "max-w-md"
-}) => {
-  const overlayRef = useRef<HTMLDivElement>(null);
-
-  // Bind Escape key event listener to kill modal context safely
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-
-    if (isOpen) {
-      document.body.style.overflow = 'hidden'; // Stop background scrolling layout anomalies
-      window.addEventListener('keydown', handleKeyDown);
-    }
-
-    return () => {
-      document.body.style.overflow = '';
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
-
-  const handleOverlayClick = (e: React.MouseEvent) => {
-    if (overlayRef.current === e.target) {
-      onClose();
-    }
-  };
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
 
   return (
-    <div
-      ref={overlayRef}
-      onClick={handleOverlayClick}
-      className="fixed inset-0 bg-background/60 backdrop-blur-md z-[100] flex items-center justify-center p-4 animate-fade-in"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onCancel={onClose}
+      onClick={(event) => event.target === ref.current && onClose()}
+      className="m-auto w-[calc(100%-2rem)] max-w-md animate-fade-in rounded-3xl bg-popover text-popover-foreground shadow-xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
     >
-      <div 
-        className={`w-full ${maxSizeClassName} bg-background border-2 border-foreground/10 rounded-2xl shadow-2xl flex flex-col overflow-hidden max-h-[90vh] font-body text-xs transform scale-100 transition-transform`}
-      >
-        {/* Modal Header */}
-        <div className="flex items-center justify-between p-4 border-b border-foreground/5 sticky top-0 bg-background z-10">
-          {title ? (
-            <h3 className="text-xs font-bold tracking-wide text-foreground font-heading uppercase">
-              {title}
-            </h3>
-          ) : (
-            <div />
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-foreground/40 hover:text-foreground p-1 rounded-lg transition-colors cursor-pointer"
-            aria-label="Close modal window"
-          >
-            <X size={15} />
+      <div className="flex flex-col gap-4 p-6">
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-lg font-bold">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className={button({ variant: 'ghost', size: 'icon-sm' })}>
+            <X />
           </button>
         </div>
-
-        {/* Modal Content Scroll Frame Container */}
-        <div className="p-5 overflow-y-auto flex-1 custom-scrollbar leading-relaxed">
-          {children}
-        </div>
+        {children}
       </div>
-    </div>
+    </dialog>
   );
-};
+}
