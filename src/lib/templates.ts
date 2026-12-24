@@ -29,9 +29,10 @@ export const templates: Template[] = [
   { id: 'royal-accent', name: 'Royal', layout: 'single', align: 'left', font: 'sans', accent: '#0369a1', header: 'bar', heading: 'upper' },
 ];
 
-export const fonts: Record<FontId, { name: string; family: string }> = {
+export const fonts: Record<FontId, { name: string; family: string; wordSpacing?: string }> = {
   sans: { name: 'Inter', family: "'Inter', 'Helvetica Neue', Arial, sans-serif" },
-  jakarta: { name: 'Plus Jakarta Sans', family: "'Plus Jakarta Sans', 'Helvetica Neue', Arial, sans-serif" },
+  // Its space is so narrow that some PDF readers, and so some hiring software, would join words together.
+  jakarta: { name: 'Plus Jakarta Sans', family: "'Plus Jakarta Sans', 'Helvetica Neue', Arial, sans-serif", wordSpacing: '0.08em' },
   serif: { name: 'Source Serif', family: "'Source Serif 4', Georgia, 'Times New Roman', serif" },
   mono: { name: 'JetBrains Mono', family: "'JetBrains Mono', Menlo, Consolas, monospace" },
 };

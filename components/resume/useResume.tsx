@@ -16,13 +16,13 @@ export function useResume(data: ResumeData, settings: Settings) {
   const margin = template.dense ? MARGIN.dense : MARGIN.normal;
   const sidebar = template.layout === 'sidebar';
   const accent = settings.accent ?? template.accent;
-  const font = fonts[settings.font ?? template.font].family;
+  const font = fonts[settings.font ?? template.font];
 
   const { main, side } = useMemo(() => buildBlocks(data, template), [data, template]);
   const mainWidth = paper.width - margin * 2 - (sidebar ? SIDE_WIDTH - margin + 32 : 0);
   const sideWidth = SIDE_WIDTH - 48;
   const pageHeight = paper.height - margin * 2;
-  const layoutKey = `${template.id} ${font} ${settings.size} ${settings.paper}`;
+  const layoutKey = `${template.id} ${font.name} ${settings.size} ${settings.paper}`;
   const mainFlow = usePages(main, pageHeight, layoutKey);
   const sideFlow = usePages(side, pageHeight, layoutKey);
   const pageCount = Math.max(mainFlow.pages.length, sideFlow.pages.length);
@@ -31,7 +31,8 @@ export function useResume(data: ResumeData, settings: Settings) {
   const style = {
     '--rs-accent': accent,
     '--rs-margin': `${margin}px`,
-    fontFamily: font,
+    fontFamily: font.family,
+    wordSpacing: font.wordSpacing,
     fontSize: `${(template.dense ? 12 : 13) * sizes[settings.size]}px`,
   } as CSSProperties;
 
